@@ -1,123 +1,162 @@
 # Revix 🤖
+[![Ask DeepWiki](https://devin.ai/assets/askdeepwiki.png)](https://deepwiki.com/omkarpatil14/revix/tree/main)
 
-An AI-powered GitHub code review bot that automatically reviews pull requests using Groq LLM and posts inline comments directly on your PRs.
+An AI-powered GitHub code review bot that automatically reviews pull requests using the Groq LLM and posts inline comments directly on your PRs.
 
-## What it does
+## How It Works
 
-When a pull request is opened or updated in a connected repository, Revix:
-1. Receives a GitHub webhook event
-2. Fetches all changed files in the PR
-3. Sends each file's diff to Groq LLM for review
-4. Posts inline comments on each file in the PR
-5. Posts a summary comment with all findings
-6. Saves all reviews to the database for history
+When a pull request is opened or synchronized in a connected repository, Revix performs the following actions:
+1.  Receives a GitHub webhook notification for the pull request event.
+2.  Fetches the diffs for all changed files in the pull request.
+3.  For each file, it sends the code diff to the Groq API for an AI-powered review.
+4.  Posts the AI's feedback as inline review comments directly on the corresponding lines in the pull request.
+5.  Posts a summary comment on the pull request, aggregating all the feedback from the individual file reviews.
+6.  Saves the complete review history, including all comments, to a PostgreSQL database for tracking and analytics.
 
 ## Tech Stack
 
-- **Backend:** ASP.NET Core 9, C#
-- **Database:** PostgreSQL (Supabase)
-- **ORM:** Entity Framework Core
-- **LLM:** Groq API (llama-3.3-70b-versatile)
-- **GitHub Integration:** Octokit.NET
-- **Auth:** GitHub OAuth
-- **Resilience:** Polly (retry logic)
-- **Encryption:** ASP.NET Data Protection
+-   **Backend:** ASP.NET Core 9, C#
+-   **LLM:** Groq API (llama-3.3-70b-versatile)
+-   **Database:** PostgreSQL
+-   **ORM:** Entity Framework Core
+-   **GitHub Integration:** Octokit.NET
+-   **Authentication:** GitHub OAuth
+-   **Background Processing:** Redis Streams with a .NET Worker Service
+-   **Resilience:** Polly for HTTP request retries
+-   **Security:** ASP.NET Data Protection for encrypting access tokens
 
 ## Project Structure
+
+The solution follows a clean architecture pattern, separating concerns into distinct projects:
+
 ```
 revix/
-├── src/
-│   ├── revix.API/              # ASP.NET Core Web API
-│   │   ├── Controllers/        # Auth, Webhook, Groq endpoints
-│   │   └── Program.cs          # App configuration
-│   ├── Revix.Core/             # Domain layer
-│   │   ├── Entities/           # User, Repository, Review, ReviewComment
-│   │   ├── Interfaces/         # Service contracts
-│   │   └── Models/             # DTOs and payload models
-│   └── Revix.Infrastructure/   # Implementation layer
-│       ├── Services/           # GitHubService, GroqService, WebhookService, CommentService
-│       └── Migrations/         # EF Core migrations
+└── src/
+    ├── revix.API/          # ASP.NET Core Web API for handling HTTP requests.
+    │   └── Controllers/    # Endpoints for authentication, webhooks, and data access.
+    ├── revix.core/         # Domain layer containing core business logic.
+    │   ├── Entities/       # Database entities (User, Repository, Review).
+    │   └── Interfaces/     # Service contracts for dependency inversion.
+    ├── revix.infrastructure/ # Implementation layer for external services.
+    │   ├── Services/       # Concrete implementations for GitHub, Groq, and database services.
+    │   └── Migrations/     # EF Core database migrations.
+    └── revix.worker/       # Background worker service that processes review jobs from a Redis queue.
 ```
 
 ## Getting Started
 
 ### Prerequisites
 
-- .NET 9 SDK
-- PostgreSQL database (Supabase recommended)
-- GitHub OAuth App
-- Groq API key
-- ngrok (for local development)
+-   .NET 9 SDK
+-   A PostgreSQL database (e.g., via Supabase or a local instance)
+-   A Redis instance
+-   A GitHub OAuth Application
+-   A Groq API Key
+-   `ngrok` for exposing your local environment to GitHub Webhooks
 
 ### 1. Clone the repository
+
 ```bash
 git clone https://github.com/omkarpatil14/revix.git
 cd revix
 ```
 
-### 2. Set up user secrets
+### 2. Configure User Secrets
+
+Navigate to the API project directory and set up your local development secrets.
+
 ```bash
 cd src/revix.API
 
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=...;Port=6543;Database=postgres;Username=...;Password=...;SSL Mode=Require;Trust Server Certificate=true;No Reset On Close=true;Command Timeout=60;Keepalive=10"
+# PostgreSQL Connection String
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=...;Port=5432;Database=...;Username=...;Password=..."
+
+# Redis Connection String
+dotnet user-secrets set "Redis:ConnectionString" "your_redis_connection_string"
+
+# GitHub OAuth App Credentials
 dotnet user-secrets set "GitHub:ClientId" "your_github_client_id"
 dotnet user-secrets set "GitHub:ClientSecret" "your_github_client_secret"
-dotnet user-secrets set "GitHub:WebhookSecret" "your_webhook_secret"
+dotnet user-secrets set "GitHub:WebhookSecret" "your_github_webhook_secret"
+
+# Groq API Key
 dotnet user-secrets set "Groq:ApiKey" "your_groq_api_key"
+
+# Application URLs (update after running ngrok)
+dotnet user-secrets set "App:FrontendUrl" "http://localhost:3000"
+dotnet user-secrets set "App:BackendUrl" "https://your-ngrok-url.ngrok-free.app"
+dotnet user-secrets set "App:WebhookUrl" "https://your-ngrok-url.ngrok-free.app/webhook"
 ```
 
 ### 3. Set up GitHub OAuth App
 
-- Go to GitHub → Settings → Developer Settings → OAuth Apps → New OAuth App
-- Homepage URL: `http://localhost:5001`
-- Callback URL: `http://localhost:5001/auth/callback`
+1.  Go to **GitHub Settings → Developer settings → OAuth Apps → New OAuth App**.
+2.  Set **Application name** to `Revix` or your preferred name.
+3.  Set **Homepage URL** to your frontend URL (e.g., `http://localhost:3000`).
+4.  Set **Authorization callback URL** to `https://your-ngrok-url.ngrok-free.app/auth/callback`.
 
-### 4. Run database migrations
+### 4. Apply Database Migrations
+
+Run Entity Framework migrations to set up the database schema.
+
 ```bash
-dotnet ef database update --project ..\Revix.Infrastructure --startup-project .
+# From the src/revix.API directory
+dotnet ef database update --startup-project . --project ../revix.infrastructure
 ```
 
-### 5. Run the app
+### 5. Run the Application
+
 ```bash
+# From the src/revix.API directory
 dotnet run
 ```
 
-### 6. Expose locally with ngrok
+### 6. Expose Localhost with ngrok
+
+In a new terminal, expose your local API running on port 5001.
+
 ```bash
 ngrok http 5001
 ```
 
-### 7. Set up GitHub Webhook
+Copy the HTTPS forwarding URL provided by ngrok and update the `App:BackendUrl` and `App:WebhookUrl` user secrets, as well as the OAuth callback URL in your GitHub App settings.
 
-- Go to your repo → Settings → Webhooks → Add webhook
-- Payload URL: `https://your-ngrok-url/api/webhook`
-- Content type: `application/json`
-- Secret: same as `GitHub:WebhookSecret`
-- Events: Pull requests
+### 7. Configure GitHub Webhook
 
-## How Reviews Work
+1.  Navigate to the repository you want Revix to review.
+2.  Go to **Settings → Webhooks → Add webhook**.
+3.  Set **Payload URL** to your ngrok webhook URL: `https://your-ngrok-url.ngrok-free.app/webhook`.
+4.  Set **Content type** to `application/json`.
+5.  Enter the secret you configured in `GitHub:WebhookSecret`.
+6.  Under "Which events would you like to trigger this webhook?", select **Let me select individual events.** and check **Pull requests**.
+7.  Click **Add webhook**.
 
-Each file in a PR is reviewed for:
-- 🔴 **Bug** — logical errors, null references, crashes
-- 🟡 **Warning** — security issues, missing error handling
-- 🟢 **Suggestion** — performance, code style, best practices
+## Review Categories
+
+Revix categorizes feedback to provide clear, actionable insights:
+-   🔴 **Bug:** Identifies potential logical errors, null reference exceptions, or behavior that could lead to a crash.
+-   🟡 **Warning:** Highlights security vulnerabilities, missing error handling, or deviations from best practices.
+-   🟢 **Suggestion:** Recommends improvements for performance, code style, or readability.
 
 ## API Endpoints
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/auth/login` | GitHub OAuth login |
-| GET | `/auth/callback` | OAuth callback |
-| POST | `/api/webhook` | GitHub webhook receiver |
-| POST | `/api/groq/review` | Manual code review  |
+| Method | Endpoint         | Description                              |
+| :----- | :--------------- | :--------------------------------------- |
+| `GET`  | `/auth/login`    | Initiates the GitHub OAuth login flow.   |
+| `GET`  | `/auth/callback` | Handles the callback from GitHub OAuth.  |
+| `GET`  | `/auth/me`       | Returns profile information for the authenticated user. |
+| `POST` | `/webhook`       | Receives pull request events from GitHub. |
+| `POST` | `/api/repos/sync`| Scans and connects all of the user's repositories. |
+| `GET`  | `/api/repos`     | Lists all repositories connected to Revix for the user. |
+| `GET`  | `/api/reviews`   | Retrieves a history of all code reviews for the user. |
 
 ## Database Schema
 
-- **Users** — GitHub authenticated users
-- **Repositories** — connected repos per user
-- **Reviews** — PR review records
-- **ReviewComments** — individual file review comments
+-   **Users:** Stores authenticated user information, including encrypted GitHub access tokens.
+-   **Repositories:** Manages the list of repositories connected to Revix for each user, including the webhook ID.
+-   **Reviews:** Records a summary for each pull request review, including PR details and the number of files reviewed.
+-   **ReviewComments:** Contains the detailed, per-file review comments generated by the AI.
 
 ## License
 
-MIT
+This project is licensed under the MIT License.
