@@ -1,0 +1,40 @@
+apiVersion : apps/v1
+kind : Deployment
+
+metadata: 
+  name: revix-deployment
+  namespace: revix
+
+spec:
+  replicas: 3
+
+
+  selector:
+    matchLabels:
+      app: revix-api
+
+  template: 
+    metadata:
+      labels:
+        app: revix-api
+
+    spec:
+      containers:
+      - name: revix-api
+
+        image: omkarpatil13/revix-api:latest
+
+
+        env:
+        - name: ASPNETCORE_HTTP_PORTS
+          value: "5001"
+
+        ports:
+        - containerPort: 8080
+
+        envFrom:
+          - configMapRef:
+              name: revix-config
+
+          - secretRef:
+              name: revix-secret
