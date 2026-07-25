@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: revix-config
+  namespace: revix
+
+data:
+  GitHub__ClientId: ""
+
+  GitHub__WebhookSecret: ""
+
+  App__FrontendUrl: ""
+
+  App__BackendUrl: ""
+
+  App__WebhookUrl: ""
