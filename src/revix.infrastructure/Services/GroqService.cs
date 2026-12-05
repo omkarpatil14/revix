@@ -46,7 +46,7 @@ public class GroqService : IGroqService
         var response = await _httpClient.PostAsJsonAsync(
             "https://api.groq.com/openai/v1/chat/completions",
             new {
-                model = "llama-3.3-70b-versatile",
+                model = "openai/gpt-oss-120b",
                 max_tokens = 1000,
                 messages = new[] {
                     new { role = "user", content = prompt }

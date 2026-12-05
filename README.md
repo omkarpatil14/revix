@@ -16,7 +16,7 @@ When a pull request is opened or synchronized in a connected repository, Revix p
 ## Tech Stack
 
 -   **Backend:** ASP.NET Core 9, C#
--   **LLM:** Groq API (llama-3.3-70b-versatile)
+-   **LLM:** Groq API (openai/gpt-oss-120b)
 -   **Database:** PostgreSQL
 -   **ORM:** Entity Framework Core
 -   **GitHub Integration:** Octokit.NET
