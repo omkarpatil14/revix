@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -16,6 +17,7 @@ public class WebhookService : IWebhookService
     private readonly ITokenEncryptionService _encryption;
     private readonly RevixDbContext _db;
     private readonly ReviewQueue _reviewQueue;
+    private readonly IGitHubService _github;
     private readonly ILogger<WebhookService> _logger;
 
     public WebhookService(
@@ -23,6 +25,7 @@ public class WebhookService : IWebhookService
         ITokenEncryptionService encryption,
         RevixDbContext db,
         ReviewQueue reviewQueue,
+        IGitHubService github,
         ILogger<WebhookService> logger)
     {
         _secret = config["GitHub:WebhookSecret"]
@@ -30,6 +33,7 @@ public class WebhookService : IWebhookService
         _encryption = encryption;
         _db = db;
         _reviewQueue = reviewQueue;
+        _github = github;
         _logger = logger;
     }
 
@@ -148,5 +152,98 @@ public class WebhookService : IWebhookService
 
             throw;
         }
+    }
+
+    public async Task QueueMentionReviewAsync(string payload)
+    {
+        IssueCommentPayload? commentPayload;
+        try
+        {
+            commentPayload = JsonSerializer.Deserialize<IssueCommentPayload>(payload);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogError(ex, "Failed to deserialize issue comment payload.");
+            return;
+        }
+
+        var action = commentPayload?.Action;
+        var body = commentPayload?.Comment?.Body;
+        var owner = commentPayload?.Repository?.Owner?.Login;
+        var repo = commentPayload?.Repository?.Name;
+        var prNumber = commentPayload?.Issue?.Number;
+        var prTitle = commentPayload?.Issue?.Title ?? $"PR #{prNumber}";
+        var isPullRequest = commentPayload?.Issue?.PullRequest != null;
+
+        if (action != "created" || !isPullRequest || !IsRevixMention(body))
+        {
+            _logger.LogInformation(
+                "Skipping issue comment. Action={Action}, IsPullRequest={IsPullRequest}.",
+                action, isPullRequest);
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(owner) ||
+            string.IsNullOrWhiteSpace(repo) ||
+            prNumber is null or 0)
+        {
+            _logger.LogWarning(
+                "Mention payload is missing required fields. Owner={Owner}, Repo={Repo}, PR={PrNumber}",
+                owner, repo, prNumber);
+            return;
+        }
+
+        var user = await _db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.GitHubUsername == owner);
+
+        if (user == null)
+        {
+            _logger.LogWarning(
+                "User '{Owner}' not found in database. Skipping mention on PR #{PrNumber}.",
+                owner, prNumber);
+            return;
+        }
+
+        var repository = await _db.Repositories
+            .AsNoTracking()
+            .FirstOrDefaultAsync(r => r.UserId == user.Id && r.RepoName == repo);
+
+        if (repository == null)
+        {
+            _logger.LogWarning(
+                "Repo '{Repo}' not found for user '{Owner}'. Skipping mention on PR #{PrNumber}.",
+                repo, owner, prNumber);
+            return;
+        }
+
+        var accessToken = _encryption.Decrypt(user.EncryptedAccessToken);
+        var commitSha = await _github.GetPrHeadShaAsync(owner, repo, prNumber.Value, accessToken);
+
+        var job = new ReviewJob
+        {
+            Owner = owner,
+            Repo = repo,
+            PrNumber = prNumber.Value,
+            PrTitle = prTitle,
+            CommitSha = commitSha,
+            RepoDbId = repository.Id.ToString()
+        };
+
+        await _reviewQueue.EnqueueAsync(job);
+        _logger.LogInformation(
+            "Mention on PR #{PrNumber} ({Owner}/{Repo}) enqueued. SHA={Sha}",
+            job.PrNumber, job.Owner, job.Repo, job.CommitSha);
+    }
+
+    private static bool IsRevixMention(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+            return false;
+
+        if (body.Contains("Reviewed by Revix", StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        return Regex.IsMatch(body, @"(?i)(?:^|[^\w])@revix\b");
     }
 }

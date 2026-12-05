@@ -105,11 +105,41 @@ public class GitHubService : IGitHubService
         var hook = await client.Repository.Hooks.Create(owner, repo,
             new NewRepositoryHook("web", config)
             {
-                Events = new[] { "pull_request" },
+                Events = new[] { "pull_request", "issue_comment" },
                 Active = true
             });
 
         return hook.Id;
+    }
+
+    public async Task AddIssueCommentEventAsync(
+        string owner,
+        string repo,
+        long webhookId,
+        string accessToken)
+    {
+        var client = new GitHubClient(new ProductHeaderValue("RevixBot"));
+        client.Credentials = new Credentials(accessToken);
+
+        await client.Repository.Hooks.Edit(owner, repo, (int)webhookId,
+            new EditRepositoryHook
+            {
+                Events = new[] { "pull_request", "issue_comment" },
+                Active = true
+            });
+    }
+
+    public async Task<string> GetPrHeadShaAsync(
+        string owner,
+        string repo,
+        int prNumber,
+        string accessToken)
+    {
+        var client = new GitHubClient(new ProductHeaderValue("RevixBot"));
+        client.Credentials = new Credentials(accessToken);
+
+        var pullRequest = await client.PullRequest.Get(owner, repo, prNumber);
+        return pullRequest.Head.Sha;
     }
 
     /// <summary>

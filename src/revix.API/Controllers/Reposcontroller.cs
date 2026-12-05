@@ -49,11 +49,10 @@ public class ReposController : ControllerBase
             return StatusCode(500, new { message = "Failed to fetch repositories from GitHub." });
         }
 
-        // Get all already-connected repo names for this user
-        var existingRepoNames = await _db.Repositories
+        var existingRepos = await _db.Repositories
             .Where(r => r.UserId == user.Id)
-            .Select(r => r.RepoName)
-            .ToHashSetAsync();
+            .ToListAsync();
+        var existingByName = existingRepos.ToDictionary(r => r.RepoName);
 
         var webhookUrl    = _config["App:WebhookUrl"]!;
         var webhookSecret = _config["GitHub:WebhookSecret"]!;
@@ -64,9 +63,24 @@ public class ReposController : ControllerBase
 
         foreach (var ghRepo in githubRepos)
         {
-            // Already connected — skip
-            if (existingRepoNames.Contains(ghRepo.Name))
+            if (existingByName.TryGetValue(ghRepo.Name, out var existing))
             {
+                if (existing.GitHubWebhookId != 0)
+                {
+                    try
+                    {
+                        await _github.AddIssueCommentEventAsync(
+                            user.GitHubUsername,
+                            ghRepo.Name,
+                            existing.GitHubWebhookId,
+                            accessToken);
+                    }
+                    catch (Exception ex)
+                    {
+                        Console.WriteLine($"⚠️ Could not add issue_comment event for {ghRepo.Name}: {ex.Message}");
+                    }
+                }
+
                 skippedCount++;
                 continue;
             }

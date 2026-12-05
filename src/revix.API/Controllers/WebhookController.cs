@@ -29,10 +29,12 @@ public class WebhookController : ControllerBase
         var eventType = Request.Headers["X-GitHub-Event"].ToString(); 
         Console.WriteLine($"📩 Received GitHub event: {eventType}");
 
-        if (eventType != "pull_request")
+        if (eventType == "pull_request")
+            await _webhookService.QueueReviewAsync(payload);
+        else if (eventType == "issue_comment")
+            await _webhookService.QueueMentionReviewAsync(payload);
+        else
             return Ok("Event ignored");
-
-        await _webhookService.QueueReviewAsync(payload);
 
         return Ok("Webhook received");
     }

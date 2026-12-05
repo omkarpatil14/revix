@@ -46,3 +46,42 @@ public class OwnerInfo
     [JsonPropertyName("login")]
     public string Login { get; set; } = null!;
 }
+
+public class IssueCommentPayload
+{
+    [JsonPropertyName("action")]
+    public string? Action { get; set; }
+
+    [JsonPropertyName("issue")]
+    public IssueInfo? Issue { get; set; }
+
+    [JsonPropertyName("comment")]
+    public CommentInfo? Comment { get; set; }
+
+    [JsonPropertyName("repository")]
+    public RepositoryInfo? Repository { get; set; }
+}
+
+public class IssueInfo
+{
+    [JsonPropertyName("number")]
+    public int Number { get; set; }
+
+    [JsonPropertyName("title")]
+    public string? Title { get; set; }
+
+    [JsonPropertyName("pull_request")]
+    public PullRequestLink? PullRequest { get; set; }
+}
+
+public class PullRequestLink
+{
+    [JsonPropertyName("url")]
+    public string? Url { get; set; }
+}
+
+public class CommentInfo
+{
+    [JsonPropertyName("body")]
+    public string? Body { get; set; }
+}

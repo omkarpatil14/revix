@@ -31,4 +31,16 @@ public interface IGitHubService
         string repo,
         long webhookId,
         string accessToken);
+
+    Task AddIssueCommentEventAsync(
+        string owner,
+        string repo,
+        long webhookId,
+        string accessToken);
+
+    Task<string> GetPrHeadShaAsync(
+        string owner,
+        string repo,
+        int prNumber,
+        string accessToken);
 }
