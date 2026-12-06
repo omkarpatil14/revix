@@ -31,5 +31,10 @@ public class RevixDbContext : DbContext
             .HasMany(rv => rv.ReviewComments)
             .WithOne(rc => rc.Review)
             .HasForeignKey(rc => rc.ReviewId);
+
+        modelBuilder.Entity<Review>()
+            .Property(rv => rv.Status)
+            .HasConversion<string>()
+            .HasMaxLength(20);
     }
 }
