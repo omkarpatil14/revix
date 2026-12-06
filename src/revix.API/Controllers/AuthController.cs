@@ -85,7 +85,7 @@ public class AuthController : ControllerBase
         var tokenJson     = await tokenResponse.Content.ReadAsStringAsync();
 
   
-        Console.WriteLine($"🔑 GitHub token response: {tokenJson}");
+       
 
         var tokenDoc = JsonDocument.Parse(tokenJson);
 
